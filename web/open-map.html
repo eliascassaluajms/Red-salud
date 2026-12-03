@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b36">
+  <title>Abriendo ruta</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      background: #f3f7f5; color: #182b29; font: 16px system-ui, sans-serif; text-align: center; }
+    main { max-width: 430px; padding: 28px; border: 1px solid #dce5e2; border-radius: 18px; background: white; }
+    a { color: #176b58; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Abriendo Google Maps…</h1>
+    <p id="message">Cargando la ruta al domicilio de la visita.</p>
+    <a id="manualLink" hidden>Si no se abre, toca aquí</a>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const latText = params.get("lat");
+    const lngText = params.get("lng");
+    const lat = Number(latText);
+    const lng = Number(lngText);
+    if (latText && lngText && Number.isFinite(lat) && Number.isFinite(lng) &&
+        lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+      const query = new URLSearchParams({ api: "1", destination: `${lat},${lng}` });
+      const mapUrl = `https://www.google.com/maps/dir/?${query.toString()}`;
+      const link = document.getElementById("manualLink");
+      link.href = mapUrl;
+      link.hidden = false;
+      location.replace(mapUrl);
+    } else {
+      document.getElementById("message").textContent = "No hay coordenadas válidas. Vuelve a la agenda y revisa la ubicación.";
+      const link = document.getElementById("manualLink");
+      link.href = "./index.html";
+      link.textContent = "Volver a la agenda";
+      link.hidden = false;
+    }
+  </script>
+</body>
+</html>

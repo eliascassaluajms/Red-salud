@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Agenda de visitas GPS",
+  "short_name": "Agenda GPS",
+  "description": "Agenda de visitas recurrentes con ubicación y recordatorios.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f7f5",
+  "theme_color": "#123b36",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

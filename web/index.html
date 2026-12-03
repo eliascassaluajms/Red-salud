@@ -1,0 +1,1690 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b36">
+  <meta name="description" content="Agenda de visitas recurrentes con GPS, mapa y recordatorios.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>Agenda de visitas GPS</title>
+  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #182b29;
+      --muted: #657673;
+      --line: #dce5e2;
+      --paper: #ffffff;
+      --wash: #f3f7f5;
+      --green: #176b58;
+      --green-dark: #123b36;
+      --lime: #d5f16a;
+      --danger: #a33136;
+      --shadow: 0 18px 55px rgba(22, 57, 48, .09);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--wash); color: var(--ink); }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { max-width: 1240px; margin: 0 auto; padding: 28px 22px 56px; }
+    .hero {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+      padding: 28px 30px; border-radius: 22px; color: white;
+      background: radial-gradient(circle at 85% 12%, rgba(213,241,106,.22), transparent 28%),
+        linear-gradient(120deg, #123b36, #176b58);
+      box-shadow: var(--shadow);
+    }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark {
+      width: 46px; height: 46px; display: grid; place-items: center; border-radius: 15px;
+      background: var(--lime); color: var(--green-dark); font-size: 24px; font-weight: 900;
+    }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.04em; }
+    .hero p { margin: 9px 0 0; max-width: 670px; color: rgba(255,255,255,.77); line-height: 1.55; }
+    .hero .eyebrow { margin: 0 0 5px; color: var(--lime); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+    .button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 42px; padding: 0 15px; border: 1px solid transparent; border-radius: 12px;
+      background: var(--green); color: white; font-weight: 750; text-decoration: none;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .button:hover { transform: translateY(-1px); background: #105544; }
+    .button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid rgba(23,107,88,.25); outline-offset: 2px;
+    }
+    .button-light { background: white; color: var(--green-dark); }
+    .button-light:hover { background: #f0f7e5; }
+    .button-quiet { border-color: var(--line); background: white; color: var(--ink); }
+    .button-quiet:hover { background: #f7faf8; }
+    .button-danger { color: var(--danger); background: #fff3f2; border-color: #f4d8d6; }
+    .button-danger:hover { background: #ffe8e6; }
+    .button-small { min-height: 34px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
+    [hidden] { display: none !important; }
+
+    .notice {
+      margin: 18px 0 0; padding: 13px 16px; border: 1px solid #d5e5c7;
+      border-radius: 13px; background: #f4f9e9; color: #355039; line-height: 1.5;
+    }
+    .notice strong { color: #1c472f; }
+    .status-line { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    .status-chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px;
+      border: 1px solid var(--line); border-radius: 999px; background: #fff;
+      color: var(--muted); font-size: 12px; font-weight: 650;
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #d49b37; }
+    .status-dot.ok { background: #29956f; }
+    .status-dot.bad { background: #c65454; }
+
+    .grid { display: grid; grid-template-columns: minmax(330px, .92fr) minmax(0, 1.35fr); gap: 18px; align-items: start; }
+    .stack { display: grid; gap: 18px; }
+    .panel {
+      border: 1px solid var(--line); border-radius: 18px; background: var(--paper);
+      box-shadow: 0 8px 26px rgba(22,57,48,.035); overflow: hidden;
+    }
+    .panel-head { padding: 19px 21px 0; }
+    .panel-head h2 { margin: 0; font-size: 19px; letter-spacing: -.025em; }
+    .panel-head p { margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .panel-body { padding: 18px 21px 21px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: grid; gap: 6px; min-width: 0; }
+    .field-wide { grid-column: 1 / -1; }
+    label { color: #324845; font-size: 12px; font-weight: 760; }
+    input, select, textarea {
+      width: 100%; min-height: 42px; padding: 10px 11px;
+      border: 1px solid #d5e0dc; border-radius: 10px; background: white; color: var(--ink);
+    }
+    textarea { min-height: 78px; resize: vertical; line-height: 1.45; }
+    .hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .section-label { margin: 18px 0 10px; color: var(--green-dark); font-size: 12px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    .location-actions, .form-actions, .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .location-actions { margin: 10px 0; }
+    .coords-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #map { width: 100%; height: 245px; margin-top: 11px; border: 1px solid var(--line); border-radius: 13px; background: #e8efeb; }
+    .map-placeholder { display: grid; place-items: center; padding: 16px; color: var(--muted); text-align: center; }
+    .form-actions { margin-top: 16px; }
+    .form-actions .button-primary { flex: 1; }
+    .error-text { color: var(--danger); font-size: 12px; font-weight: 650; }
+
+    .notification-panel { background: #f9fbf8; }
+    .notification-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .notification-copy { color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .due-banner {
+      margin: 0 0 16px; padding: 15px; border: 1px solid #f0d998;
+      border-radius: 14px; background: #fff9e8;
+    }
+    .due-banner h2 { margin: 0 0 7px; color: #68460a; font-size: 16px; }
+    .due-list { display: grid; gap: 7px; }
+    .due-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #f1e4bd; }
+    .due-item:first-child { border-top: 0; }
+    .due-item small { display: block; margin-top: 3px; color: #806b3e; }
+
+    .agenda-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 19px 21px 13px; }
+    .agenda-head h2 { margin: 0; font-size: 19px; }
+    .agenda-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .agenda-date { color: var(--green); font-size: 12px; font-weight: 800; text-align: right; }
+    .agenda-list { display: grid; gap: 9px; padding: 0 21px 20px; }
+    .occurrence {
+      display: grid; grid-template-columns: 57px 1fr auto; gap: 12px; align-items: center;
+      padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
+    }
+    .occ-time { color: var(--green); font-size: 15px; font-weight: 850; }
+    .occ-title { font-size: 13px; font-weight: 800; }
+    .occ-detail { margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .empty-state { padding: 25px 18px; border: 1px dashed #cbd9d3; border-radius: 12px; color: var(--muted); text-align: center; }
+
+    .calendar-panel { padding-bottom: 18px; }
+    .calendar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 19px 21px 12px; }
+    .calendar-title { margin: 0; color: var(--green-dark); font-size: 19px; text-transform: capitalize; }
+    .calendar-controls { display: flex; align-items: center; gap: 7px; }
+    .calendar-controls .button { min-height: 34px; }
+    .calendar-switch { display: flex; gap: 6px; padding: 0 21px 13px; }
+    .calendar-switch .active { background: var(--green-dark); color: white; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; padding: 0 16px; }
+    .calendar-weekday { padding: 5px 2px; color: var(--muted); font-size: 10px; font-weight: 800; text-align: center; text-transform: uppercase; }
+    .calendar-day {
+      min-width: 0; min-height: 82px; padding: 7px 5px; overflow: hidden;
+      border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink);
+      text-align: left; vertical-align: top;
+    }
+    .calendar-day:hover, .calendar-day.selected { border-color: var(--green); background: #f0f8f2; }
+    .calendar-day.outside { background: #f7f9f8; color: #a0adaa; }
+    .calendar-day.today .calendar-day-number { display: inline-grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: var(--green-dark); color: white; }
+    .calendar-day-number { display: inline-block; font-size: 12px; font-weight: 850; }
+    .calendar-day-events { display: grid; gap: 3px; margin-top: 5px; }
+    .calendar-event { display: block; overflow: hidden; color: var(--green-dark); font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .calendar-event::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 3px 1px 0; border-radius: 50%; background: #27a178; }
+    .calendar-event.completed { color: var(--muted); text-decoration: line-through; }
+    .calendar-event.completed::before { background: #98a5a1; }
+    .calendar-more { color: var(--muted); font-size: 9px; }
+    .calendar-details { margin: 14px 16px 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #f8fbf9; }
+    .calendar-details-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .calendar-details-head h3 { margin: 0; font-size: 15px; text-transform: capitalize; }
+    .calendar-appointment { display: grid; gap: 9px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .calendar-appointment:first-of-type { border-top: 0; }
+    .calendar-appointment h4 { margin: 0; font-size: 14px; }
+    .calendar-appointment p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .calendar-editor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .calendar-editor .field-wide { grid-column: 1 / -1; }
+    .calendar-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .calendar-actions .button { min-height: 32px; }
+    .status-tag { background: #e8f4ec; }
+    .status-tag.done { background: #edf0ef; color: #5a6864; }
+
+    .visit-list { display: grid; gap: 10px; padding: 0 21px 21px; }
+    .visit-card { padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
+    .visit-card-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .visit-card h3 { margin: 0; font-size: 15px; }
+    .visit-card p { margin: 5px 0; color: var(--muted); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .tag { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: #eaf5ee; color: #24644d; font-size: 10px; font-weight: 800; }
+    .next-dates { margin: 10px 0; padding: 10px; border-radius: 9px; background: #f5f8f6; color: #4a605b; font-size: 11px; line-height: 1.65; }
+    .card-actions { margin-top: 10px; }
+    .card-actions .button { min-height: 32px; }
+    .toast {
+      position: fixed; z-index: 2000; right: 20px; bottom: 20px; max-width: min(390px, calc(100vw - 40px));
+      padding: 13px 16px; border-radius: 12px; background: #183c36; color: white;
+      box-shadow: var(--shadow); font-size: 13px; line-height: 1.45;
+    }
+    .footer-note { margin: 18px 3px 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .auth-gate { max-width: 520px; margin: 8vh auto; padding: 26px; }
+    .auth-gate h2 { margin: 0; font-size: 24px; }
+    .auth-gate p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .auth-forms { display: grid; gap: 12px; margin-top: 20px; }
+    .auth-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+    .auth-status { min-height: 20px; color: var(--muted); font-size: 13px; }
+    .auth-mode { display: flex; gap: 8px; margin-top: 16px; }
+    .auth-mode .active { color: white; background: var(--green-dark); }
+
+    @media (max-width: 850px) {
+      .grid { grid-template-columns: 1fr; }
+      .hero { display: grid; }
+      .hero-actions { justify-content: flex-start; }
+    }
+    @media (max-width: 520px) {
+      .shell { padding: 13px 11px 38px; }
+      .hero { padding: 21px 17px; border-radius: 17px; }
+      .panel-head, .panel-body, .agenda-head { padding-left: 15px; padding-right: 15px; }
+      .agenda-list, .visit-list { padding-left: 15px; padding-right: 15px; }
+      .occurrence { grid-template-columns: 45px 1fr; }
+      .occurrence .button { grid-column: 2; justify-self: start; }
+      .form-grid { grid-template-columns: 1fr; }
+      .field-wide { grid-column: auto; }
+      .due-item { align-items: flex-start; flex-direction: column; }
+      .calendar-toolbar { align-items: flex-start; flex-direction: column; padding-left: 15px; padding-right: 15px; }
+      .calendar-grid { gap: 3px; padding: 0 8px; }
+      .calendar-day { min-height: 64px; padding: 5px 3px; border-radius: 7px; }
+      .calendar-event { font-size: 8px; }
+      .calendar-switch { padding-left: 15px; padding-right: 15px; }
+      .calendar-details { margin-left: 8px; margin-right: 8px; }
+      .calendar-editor { grid-template-columns: 1fr; }
+      .calendar-editor .field-wide { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section id="authGate" class="panel auth-gate" aria-labelledby="authTitle" hidden>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">⌖</div>
+        <div><p class="eyebrow">Agenda inteligente · GPS</p><h1 id="authTitle">Tu agenda, en todos tus dispositivos</h1></div>
+      </div>
+      <p id="authIntro">Inicia sesión con tu correo electrónico o crea una cuenta para sincronizar las visitas.</p>
+      <div id="authEntry">
+        <div class="auth-mode" role="group" aria-label="Acceso o registro">
+          <button id="authShowLogin" class="button button-quiet active" type="button">Iniciar sesión</button>
+          <button id="authShowRegister" class="button button-quiet" type="button">Crear cuenta</button>
+        </div>
+        <div id="authLoginForm" class="auth-forms">
+          <div class="field"><label for="authIdentifier">Correo electrónico</label><input id="authIdentifier" type="email" autocomplete="email" maxlength="254" required></div>
+          <div class="field"><label for="authLoginPassword">Contraseña</label><input id="authLoginPassword" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></div>
+          <button id="authLoginButton" class="button" type="button">Iniciar sesión</button>
+        </div>
+        <div id="authRegisterForm" class="auth-forms" hidden>
+          <div class="field"><label for="authRegisterEmail">Correo electrónico</label><input id="authRegisterEmail" type="email" autocomplete="email" maxlength="254" required></div>
+          <div class="field"><label for="authRegisterUsername">Nombre de usuario</label><input id="authRegisterUsername" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9._-]+" required><span class="hint">3–24 caracteres: letras, números, punto, guion o guion bajo.</span></div>
+          <div class="field"><label for="authRegisterPassword">Contraseña</label><input id="authRegisterPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
+          <div class="field"><label for="authConfirmPassword">Confirmar contraseña</label><input id="authConfirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
+          <button id="authRegisterButton" class="button" type="button">Crear cuenta y enviar verificación</button>
+        </div>
+      </div>
+      <div id="authVerify" hidden>
+        <p>Enviamos un enlace de confirmación a <strong id="verifyEmail"></strong>. Confirma tu correo para acceder y sincronizar tus visitas.</p>
+        <div class="field"><label for="authPendingUsername">Nombre de usuario</label><input id="authPendingUsername" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9._-]+"></div>
+        <div class="auth-actions">
+          <button id="authRetryVerification" class="button" type="button">Ya confirmé mi correo · Reintentar</button>
+          <button id="authResendVerification" class="button button-quiet" type="button">Reenviar correo</button>
+          <button id="authCompleteProfile" class="button button-quiet" type="button">Guardar / corregir usuario</button>
+          <button id="authVerificationSignOut" class="button button-quiet" type="button">Cerrar sesión</button>
+        </div>
+      </div>
+      <p id="authStatus" class="auth-status" aria-live="polite"></p>
+    </section>
+    <div id="appContent" hidden>
+    <header class="hero">
+      <div>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">⌖</div>
+          <div>
+            <p class="eyebrow">Agenda inteligente · GPS</p>
+            <h1>Agenda de visitas</h1>
+          </div>
+        </div>
+        <p>Organiza visitas recurrentes con el mismo día ancla, localiza cada domicilio y recibe un aviso cuando toque salir.</p>
+      </div>
+      <div class="hero-actions">
+        <button id="installButton" class="button button-light" type="button" hidden>Instalar app</button>
+        <button id="enableNotifications" class="button button-light" type="button">Activar notificaciones</button>
+      </div>
+    </header>
+
+    <div class="notice" role="note">
+      <strong>Recordatorios locales gratis:</strong> en la APK, Android comprueba las visitas con WorkManager aunque cierres la app. El sistema puede aplazar comprobaciones por batería o si fuerzas la detención. No requiere Blaze ni Cloud Functions.
+    </div>
+
+    <div class="status-line" aria-live="polite">
+      <span class="status-chip"><i id="notificationDot" class="status-dot"></i><span id="notificationStatus">Notificaciones sin activar</span></span>
+      <span class="status-chip"><i id="syncDot" class="status-dot"></i><span id="syncStatus">Datos locales en este dispositivo</span></span>
+      <span class="status-chip"><i id="workerDot" class="status-dot"></i><span id="workerStatus">Preparando modo instalable…</span></span>
+      <span class="status-chip"><i id="mapDot" class="status-dot"></i><span id="mapStatus">Cargando mapa…</span></span>
+    </div>
+
+    <div id="dueBanner" class="due-banner" role="alert" hidden>
+      <h2>Visitas programadas para hoy</h2>
+      <div id="dueList" class="due-list"></div>
+    </div>
+
+    <div class="grid">
+      <div class="stack">
+        <section class="panel" aria-labelledby="formTitle">
+          <div class="panel-head">
+            <h2 id="formTitle">Registrar una visita</h2>
+            <p>La fecha inicial define el día que se conservará en cada mes recurrente.</p>
+          </div>
+          <div class="panel-body">
+            <form id="visitForm">
+              <div class="form-grid">
+                <div class="field field-wide">
+                  <label for="clientName">Cliente / persona</label>
+                  <input id="clientName" name="clientName" maxlength="100" required placeholder="Nombre del cliente">
+                </div>
+                <div class="field field-wide">
+                  <label for="notes">Motivo o notas</label>
+                  <textarea id="notes" name="notes" maxlength="1000" placeholder="Motivo de la visita, instrucciones…"></textarea>
+                </div>
+                <p class="hint field-wide">Las alarmas y notificaciones locales siguen disponibles. El envío de recordatorios por correo requiere un backend con facturación y está desactivado en esta versión gratuita.</p>
+                <div class="field field-wide">
+                  <label for="startAt">Fecha de inicio y hora</label>
+                  <input id="startAt" name="startAt" type="datetime-local" required>
+                </div>
+                <div class="field field-wide">
+                  <label for="frequency">Frecuencia</label>
+                  <select id="frequency" name="frequency">
+                    <option value="once">Una sola visita</option>
+                    <option value="monthly">Mensual</option>
+                    <option value="annual">Anual</option>
+                  </select>
+                </div>
+                <div id="monthlyOptions" class="field field-wide" hidden>
+                  <label for="monthlyMode">Repetición mensual</label>
+                  <select id="monthlyMode" name="monthlyMode">
+                    <option value="interval">Una visita cada N meses</option>
+                    <option value="count">N visitas al mes, mismo día</option>
+                  </select>
+                  <div id="monthlyIntervalField" class="field" style="margin-top:8px">
+                    <label for="everyMonths">Cada cuántos meses</label>
+                    <input id="everyMonths" type="number" min="1" max="24" value="1">
+                  </div>
+                  <div id="monthlyCountField" class="field" style="margin-top:8px" hidden>
+                    <label for="monthlyCount">Visitas por mes</label>
+                    <input id="monthlyCount" type="number" min="1" max="8" value="2">
+                    <p class="hint">Se programan en el mismo día ancla y se separan hasta 60 minutos, sin pasar al día siguiente.</p>
+                  </div>
+                </div>
+                <div id="annualOptions" class="field field-wide" hidden>
+                  <label for="annualCount">Visitas por año</label>
+                  <input id="annualCount" type="number" min="1" max="12" value="4">
+                  <p class="hint">Ejemplo: 4 al año genera una visita cada 3 meses, siempre en el día ancla.</p>
+                </div>
+              </div>
+
+              <p class="section-label">Ubicación GPS</p>
+              <div class="coords-row">
+                <div class="field">
+                  <label for="latitude">Latitud</label>
+                  <input id="latitude" inputmode="decimal" autocomplete="off" placeholder="19.432608" required>
+                </div>
+                <div class="field">
+                  <label for="longitude">Longitud</label>
+                  <input id="longitude" inputmode="decimal" autocomplete="off" placeholder="-99.133209" required>
+                </div>
+              </div>
+              <p class="hint" style="margin-top:7px">Pulsa el mapa para ajustar el punto o introduce las coordenadas manualmente.</p>
+              <div class="location-actions">
+                <button id="useLocation" class="button button-quiet button-small" type="button">Usar ubicación actual</button>
+                <button id="centerCoordinates" class="button button-quiet button-small" type="button">Ubicar coordenadas</button>
+                <a id="openFormMap" class="button button-quiet button-small" href="#" target="_blank" rel="noopener" aria-disabled="true">Abrir en Google Maps</a>
+              </div>
+              <div id="map" aria-label="Mapa interactivo para seleccionar domicilio"></div>
+
+              <div class="form-actions">
+                <button id="saveVisit" class="button button-primary" type="submit">Guardar visita</button>
+                <button id="cancelEdit" class="button button-quiet" type="button" hidden>Cancelar edición</button>
+              </div>
+              <p id="formError" class="error-text" aria-live="polite"></p>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel notification-panel" aria-labelledby="notificationTitle">
+          <div class="panel-head">
+            <h2 id="notificationTitle">Notificaciones activas</h2>
+            <p class="notification-copy">Agenda GPS programa recordatorios locales gratis en este teléfono. Android solicita automáticamente permiso al entrar por primera vez; no hace falta activar el botón manualmente.</p>
+          </div>
+          <div class="panel-body">
+            <div class="notification-controls">
+              <button id="testNotification" class="button button-quiet" type="button">Probar notificación ahora</button>
+              <button id="batterySettingsButton" class="button button-quiet" type="button" hidden>Ajustes de batería</button>
+            </div>
+            <p id="backgroundStatus" class="notification-copy">Con permiso concedido, Android revisa las visitas con WorkManager cada 15 minutos; el ahorro de batería puede aplazar el aviso. No requiere Cloud Functions ni Blaze.</p>
+            <p id="batteryStatus" class="notification-copy" aria-live="polite" hidden></p>
+          </div>
+        </section>
+
+        <section id="cloudPanel" class="panel" aria-labelledby="cloudTitle">
+          <div class="panel-head">
+            <h2 id="cloudTitle">Sincronización entre dispositivos</h2>
+            <p>Inicia sesión con la misma cuenta en tus otros dispositivos para sincronizar las visitas.</p>
+            <p class="hint">Al sincronizar, el servidor Firebase guarda el nombre, las notas, las fechas y las coordenadas de las visitas asociadas a tu cuenta.</p>
+          </div>
+          <div class="panel-body">
+            <div class="notification-controls">
+              <button id="accountSignOut" class="button button-quiet" type="button" hidden>Cerrar sesión</button>
+              <button id="syncNowButton" class="button" type="button">Sincronizar ahora</button>
+            </div>
+            <p id="accountStatus" class="notification-copy" aria-live="polite">Inicia sesión para sincronizar.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel calendar-panel" aria-labelledby="calendarTitle">
+          <div class="calendar-toolbar">
+            <h2 id="calendarTitle" class="calendar-title">Calendario</h2>
+            <div class="calendar-controls">
+              <button id="calendarPrev" class="button button-quiet button-small" type="button" aria-label="Mes anterior">‹</button>
+              <button id="calendarToday" class="button button-quiet button-small" type="button">Hoy</button>
+              <button id="calendarNext" class="button button-quiet button-small" type="button" aria-label="Mes siguiente">›</button>
+            </div>
+          </div>
+          <div class="calendar-switch" role="group" aria-label="Vista de agenda">
+            <button id="calendarViewButton" class="button button-quiet button-small active" type="button" aria-pressed="true">Calendario</button>
+            <button id="listViewButton" class="button button-quiet button-small" type="button" aria-pressed="false">Lista</button>
+          </div>
+          <div id="calendarView">
+            <div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Calendario mensual"></div>
+            <div id="calendarDetails" class="calendar-details" hidden></div>
+          </div>
+          <div id="calendarList" class="agenda-list" hidden></div>
+        </section>
+
+        <section class="panel" aria-labelledby="todayTitle">
+          <div class="agenda-head">
+            <div>
+              <h2 id="todayTitle">Agenda cercana</h2>
+              <p>Visitas de hoy y de los próximos 7 días</p>
+            </div>
+            <div id="todayDate" class="agenda-date"></div>
+          </div>
+          <div id="agendaList" class="agenda-list"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="visitsTitle">
+          <div class="panel-head">
+            <h2 id="visitsTitle">Visitas registradas</h2>
+            <p id="visitCount">Todavía no hay visitas guardadas.</p>
+          </div>
+          <div id="visitList" class="visit-list"></div>
+        </section>
+      </div>
+    </div>
+
+    <p class="footer-note">
+      Los datos se guardan localmente en este navegador. El mapa de OpenStreetMap necesita internet. La geolocalización y las notificaciones requieren HTTPS (o localhost) y permiso del navegador. La sincronización periódica en segundo plano depende del soporte y las políticas de batería del dispositivo.
+    </p>
+    </div>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./store.js"></script>
+  <script src="./schedule.js"></script>
+  <script src="./vendor/leaflet/leaflet.js"></script>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const form = $("visitForm");
+      const latInput = $("latitude");
+      const lngInput = $("longitude");
+      const frequency = $("frequency");
+      const monthlyMode = $("monthlyMode");
+      let visits = [];
+      let occurrenceStates = new Map();
+      let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      let selectedCalendarDay = null;
+      let calendarViewMode = "calendar";
+      let editingOccurrenceId = null;
+      let authRequestId = 0;
+      let authBusy = false;
+      let authOperation = "";
+      let syncRequestSequence = 0;
+      const syncRequests = new Map();
+      let editingId = null;
+      let map;
+      let marker;
+      let serviceWorkerRegistration = null;
+      let toastTimer;
+      let installPrompt = null;
+
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[char]);
+      }
+
+      function toast(message) {
+        const element = $("toast");
+        element.textContent = message;
+        element.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { element.hidden = true; }, 4200);
+      }
+
+      function setStatus(dotId, textId, text, state) {
+        $(textId).textContent = text;
+        $(dotId).className = `status-dot${state ? ` ${state}` : ""}`;
+      }
+
+      function localDateTimeValue(date) {
+        const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+        return local.toISOString().slice(0, 16);
+      }
+
+      function parseDateTime(value) {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? null : date;
+      }
+
+      function formatDate(date, options = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) {
+        return new Intl.DateTimeFormat("es", options).format(date);
+      }
+
+      function validCoordinates() {
+        const latText = latInput.value.trim().replace(",", ".");
+        const lngText = lngInput.value.trim().replace(",", ".");
+        if (!latText || !lngText) return null;
+        const lat = Number(latText);
+        const lng = Number(lngText);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+        return { lat, lng };
+      }
+
+      function googleMapsUrl(lat, lng, directions = false) {
+        const endpoint = directions ? "https://www.google.com/maps/dir/" : "https://www.google.com/maps/search/";
+        const params = new URLSearchParams({ api: "1", [directions ? "destination" : "query"]: `${lat},${lng}` });
+        return `${endpoint}?${params.toString()}`;
+      }
+
+      function notificationMapUrl(lat, lng) {
+        const url = new URL("./open-map.html", window.location.href);
+        url.searchParams.set("lat", String(lat));
+        url.searchParams.set("lng", String(lng));
+        return url.href;
+      }
+
+      function updateMapLink() {
+        const coords = validCoordinates();
+        const link = $("openFormMap");
+        if (!coords) {
+          link.href = "#";
+          link.setAttribute("aria-disabled", "true");
+          return;
+        }
+        link.href = googleMapsUrl(coords.lat, coords.lng);
+        link.removeAttribute("aria-disabled");
+      }
+
+      function setCoordinates(lat, lng, center = true) {
+        latInput.value = Number(lat).toFixed(6);
+        lngInput.value = Number(lng).toFixed(6);
+        updateMapLink();
+        if (window.L && map) {
+          const point = [Number(lat), Number(lng)];
+          if (!marker) marker = L.marker(point).addTo(map);
+          else marker.setLatLng(point);
+          if (center) map.setView(point, Math.max(map.getZoom(), 15));
+        }
+      }
+
+      function initMap() {
+        if (!window.L) {
+          $("map").innerHTML = '<div class="map-placeholder">No se pudo cargar el mapa. Puedes guardar las coordenadas manualmente; Leaflet requiere conexión a internet.</div>';
+          setStatus("mapDot", "mapStatus", "Mapa sin conexión", "bad");
+          return;
+        }
+        map = L.map("map", { scrollWheelZoom: true }).setView([20, 0], 2);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+        map.on("click", (event) => setCoordinates(event.latlng.lat, event.latlng.lng, false));
+        setStatus("mapDot", "mapStatus", "Mapa interactivo listo", "ok");
+        const coords = validCoordinates();
+        if (coords) setCoordinates(coords.lat, coords.lng);
+      }
+
+      function frequencyLabel(visit) {
+        const rule = visit.recurrence || { type: "once" };
+        if (rule.type === "once") return "Una sola visita";
+        if (rule.type === "monthly" && rule.mode === "interval") {
+          return rule.everyMonths === 1 ? "Cada mes" : `Cada ${rule.everyMonths} meses`;
+        }
+        if (rule.type === "monthly") return `${rule.count} visitas al mes · mismo día`;
+        return `${rule.count} ${rule.count === 1 ? "visita" : "visitas"} al año`;
+      }
+
+      function getOccurrences(from = new Date(), monthsAhead = 12) {
+        const startDay = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+        const endDay = new Date(startDay.getFullYear(), startDay.getMonth() + monthsAhead + 1, startDay.getDate());
+        const generated = visits.flatMap((visit) => VisitsSchedule.generate(visit, startDay, monthsAhead)
+          .map((occurrence) => ({ ...occurrence, originalDate: occurrence.date, visit })));
+        const byId = new Map(generated.map((item) => [item.occurrenceId, item]));
+
+        for (const state of occurrenceStates.values()) {
+          if (state.deleted) {
+            byId.delete(state.occurrenceId);
+            continue;
+          }
+          const item = byId.get(state.occurrenceId);
+          const overrideDate = state.startAt ? parseDateTime(state.startAt) : null;
+          if (item) {
+            if (overrideDate) item.date = overrideDate;
+            item.state = state;
+            continue;
+          }
+          if (!overrideDate || overrideDate < startDay || overrideDate >= endDay) continue;
+          const visit = visits.find((candidate) => candidate.id === state.visitId);
+          const parts = state.occurrenceId.split(":");
+          const originalTime = Number(parts[parts.length - 2]);
+          const slot = Number(parts[parts.length - 1]) || 0;
+          if (!visit || !Number.isFinite(originalTime)) continue;
+          byId.set(state.occurrenceId, {
+            occurrenceId: state.occurrenceId,
+            date: overrideDate,
+            originalDate: new Date(originalTime),
+            slot,
+            monthOffset: 0,
+            visit,
+            state
+          });
+        }
+        return Array.from(byId.values()).sort((a, b) => a.date - b.date || a.slot - b.slot);
+      }
+
+      function localDateKey(date) {
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      }
+
+      function renderCalendar() {
+        const titleDate = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+        $("calendarTitle").textContent = formatDate(titleDate, { month: "long", year: "numeric" });
+        const firstDay = new Date(titleDate);
+        const mondayOffset = (firstDay.getDay() + 6) % 7;
+        const gridStart = new Date(titleDate);
+        gridStart.setDate(gridStart.getDate() - mondayOffset);
+        const monthStart = new Date(titleDate.getFullYear(), titleDate.getMonth(), 1);
+        const nextMonth = new Date(titleDate.getFullYear(), titleDate.getMonth() + 1, 1);
+        const occurrences = getOccurrences(monthStart, 1)
+          .filter((item) => item.date >= monthStart && item.date < nextMonth);
+        const byDate = new Map();
+        for (const item of occurrences) {
+          const key = localDateKey(item.date);
+          if (!byDate.has(key)) byDate.set(key, []);
+          byDate.get(key).push(item);
+        }
+        const todayKey = localDateKey(new Date());
+        const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+        let markup = weekdays.map((day) => `<div class="calendar-weekday" role="columnheader">${day}</div>`).join("");
+        for (let index = 0; index < 42; index++) {
+          const day = new Date(gridStart);
+          day.setDate(gridStart.getDate() + index);
+          const key = localDateKey(day);
+          const dayItems = byDate.get(key) || [];
+          const preview = dayItems.slice(0, 2).map((item) =>
+            `<span class="calendar-event${item.state?.status === "completed" ? " completed" : ""}">${escapeHtml(formatDate(item.date, { hour: "2-digit", minute: "2-digit" }))} ${escapeHtml(item.state?.clientName || item.visit.clientName)}</span>`
+          ).join("");
+          const more = dayItems.length > 2 ? `<span class="calendar-more">+${dayItems.length - 2} más</span>` : "";
+          const classes = [
+            "calendar-day",
+            day.getMonth() !== titleDate.getMonth() ? "outside" : "",
+            key === todayKey ? "today" : "",
+            key === selectedCalendarDay ? "selected" : ""
+          ].filter(Boolean).join(" ");
+          markup += `<button class="${classes}" type="button" role="gridcell" data-calendar-day="${key}" aria-label="${escapeHtml(formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}, ${dayItems.length} visitas">
+            <span class="calendar-day-number">${day.getDate()}</span>
+            <span class="calendar-day-events">${preview}${more}</span>
+          </button>`;
+        }
+        $("calendarGrid").innerHTML = markup;
+        $("calendarView").hidden = calendarViewMode !== "calendar";
+        $("calendarList").hidden = calendarViewMode !== "list";
+        $("calendarViewButton").classList.toggle("active", calendarViewMode === "calendar");
+        $("listViewButton").classList.toggle("active", calendarViewMode === "list");
+        $("calendarViewButton").setAttribute("aria-pressed", String(calendarViewMode === "calendar"));
+        $("listViewButton").setAttribute("aria-pressed", String(calendarViewMode === "list"));
+        if (calendarViewMode === "list") renderCalendarList(monthStart, nextMonth, occurrences);
+        $("calendarDetails").hidden = !selectedCalendarDay;
+        if (selectedCalendarDay) renderCalendarDetails();
+      }
+
+      function renderCalendarList(monthStart, nextMonth, occurrences = null) {
+        const monthItems = occurrences || getOccurrences(monthStart, 1)
+          .filter((item) => item.date >= monthStart && item.date < nextMonth);
+        $("calendarList").innerHTML = monthItems.length
+          ? monthItems.map((item) => `<article class="occurrence">
+              <div class="occ-time">${escapeHtml(formatDate(item.date, { day: "numeric", month: "short" }))}</div>
+              <div><div class="occ-title">${escapeHtml(formatDate(item.date, { hour: "2-digit", minute: "2-digit" }))} · ${escapeHtml(item.state?.clientName || item.visit.clientName)}</div>
+                <div class="occ-detail">${escapeHtml(item.state?.notes ?? item.visit.notes ?? "Visita programada")}${item.state?.status === "completed" ? " · Completada" : ""}</div></div>
+              <button class="button button-quiet button-small" type="button" data-open-occurrence-day="${localDateKey(item.date)}">Detalles</button>
+            </article>`).join("")
+          : '<div class="empty-state">No hay visitas programadas para este mes.</div>';
+      }
+
+      function renderCalendarDetails() {
+        const selected = new Date(`${selectedCalendarDay}T00:00:00`);
+        const dayItems = getOccurrences(new Date(selected.getFullYear(), selected.getMonth(), selected.getDate()), 1)
+          .filter((item) => VisitsSchedule.isSameDay(item.date, selected))
+          .sort((a, b) => a.date - b.date);
+        const details = $("calendarDetails");
+        details.hidden = false;
+        if (!dayItems.length) {
+          details.innerHTML = `<div class="calendar-details-head"><h3>${escapeHtml(formatDate(selected, { weekday: "long", day: "numeric", month: "long" }))}</h3><button class="button button-quiet button-small" type="button" data-close-day>Cerrar</button></div><div class="empty-state">No hay visitas programadas para este día.</div>`;
+          return;
+        }
+        details.innerHTML = `<div class="calendar-details-head"><h3>${escapeHtml(formatDate(selected, { weekday: "long", day: "numeric", month: "long" }))} · ${dayItems.length} ${dayItems.length === 1 ? "visita" : "visitas"}</h3><button class="button button-quiet button-small" type="button" data-close-day>Cerrar</button></div>
+          ${dayItems.map((item) => {
+            const state = item.state || {};
+            const isEditing = editingOccurrenceId === item.occurrenceId;
+            const statusLabel = state.status === "completed" ? "Completada" : "Pendiente";
+            return `<article class="calendar-appointment" data-occurrence="${escapeHtml(item.occurrenceId)}">
+              <div class="visit-card-top"><div><h4>${escapeHtml(state.clientName || item.visit.clientName)} · ${escapeHtml(formatDate(item.date, { hour: "2-digit", minute: "2-digit" }))}</h4>
+                <p>${escapeHtml(state.notes ?? item.visit.notes ?? "Visita programada")}</p>
+                <span class="tag status-tag${state.status === "completed" ? " done" : ""}">${statusLabel}</span></div></div>
+              ${isEditing ? `<div class="calendar-editor">
+                <div class="field field-wide"><label>Cliente / persona</label><input data-occ-client maxlength="100" value="${escapeHtml(state.clientName || item.visit.clientName)}"></div>
+                <div class="field field-wide"><label>Motivo o notas</label><textarea data-occ-notes maxlength="1000">${escapeHtml(state.notes ?? item.visit.notes ?? "")}</textarea></div>
+                <div class="field field-wide"><label>Fecha y hora</label><input data-occ-date type="datetime-local" value="${escapeHtml(localDateTimeValue(item.date))}"></div>
+              </div>` : ""}
+              <div class="calendar-actions">
+                <a class="button button-quiet button-small" href="${escapeHtml(googleMapsUrl(item.visit.latitude, item.visit.longitude, true))}" target="_blank" rel="noopener">Google Maps</a>
+                ${isEditing
+                  ? `<button class="button button-small" type="button" data-save-occurrence>Guardar cita</button><button class="button button-quiet button-small" type="button" data-cancel-occurrence-edit>Cancelar</button>`
+                  : `<button class="button button-quiet button-small" type="button" data-toggle-complete>${state.status === "completed" ? "Marcar pendiente" : "Marcar completada"}</button><button class="button button-quiet button-small" type="button" data-edit-occurrence>Editar / reprogramar</button>`}
+                <button class="button button-danger button-small" type="button" data-delete-occurrence>Eliminar cita</button>
+              </div>
+            </article>`;
+          }).join("")}`;
+      }
+
+      async function syncPendingChanges() {
+        if (!window.AgendaAndroid?.isRemotePushConfigured?.()) {
+          setStatus("syncDot", "syncStatus", "Datos locales · Firebase sin configurar", "");
+          return;
+        }
+        if (!window.AgendaAndroid.isFirebaseSignedIn?.()) {
+          setStatus("syncDot", "syncStatus", "Conectando copia de respaldo…", "");
+          return;
+        }
+        const changes = await VisitsStore.listPendingSync();
+        const requestId = `sync-${Date.now()}-${++syncRequestSequence}`;
+        syncRequests.set(requestId, changes);
+        setStatus("syncDot", "syncStatus", changes.length ? `Sincronizando ${changes.length} cambios…` : "Consultando cambios de la nube…", "");
+        window.AgendaAndroid.syncPendingChanges(JSON.stringify(changes), requestId);
+      }
+
+      window.onCloudSyncResult = async (requestId, success, resultJson, errorMessage) => {
+        const changes = syncRequests.get(requestId) || [];
+        syncRequests.delete(requestId);
+        if (!success) {
+          setStatus("syncDot", "syncStatus", "Sin conexión; cambios pendientes guardados", "");
+          $("accountStatus").textContent = errorMessage || "La sincronización falló; tus cambios siguen guardados en este dispositivo.";
+          return;
+        }
+        try {
+          const result = JSON.parse(resultJson || "{}");
+          await VisitsStore.acknowledgeSync(changes);
+          await VisitsStore.applyRemoteSnapshot(result.visits || [], result.occurrenceStates || []);
+          await reloadVisits();
+          const pending = await VisitsStore.listPendingSync();
+          setStatus("syncDot", "syncStatus", pending.length ? `${pending.length} cambios pendientes` : "Sincronizado con Firebase", pending.length ? "" : "ok");
+          $("accountStatus").textContent = pending.length
+            ? "Algunos cambios siguen pendientes y se reintentarán cuando haya conexión."
+            : "Agenda local y nube sincronizadas.";
+        } catch (error) {
+          console.error("No se pudo aplicar la sincronización:", error);
+          setStatus("syncDot", "syncStatus", "Error al aplicar cambios remotos", "bad");
+        }
+      };
+
+      let appRuntimeStarted = false;
+
+      function currentFirebaseAccount() {
+        if (!window.AgendaAndroid?.getFirebaseAccount) return { signedIn: false };
+        try {
+          return JSON.parse(window.AgendaAndroid.getFirebaseAccount() || "{}");
+        } catch (error) {
+          console.warn("No se pudo consultar la cuenta Firebase:", error);
+          return { signedIn: false };
+        }
+      }
+
+      async function activateFirebaseAccount(account) {
+        if (!account?.uid || !account.emailVerified || account.anonymous) return;
+        const migrationKey = `agenda.pending-account-migration.${account.uid}`;
+        if (localStorage.getItem(migrationKey) === "1") {
+          await VisitsStore.migrateCurrentDataToAccount(account.uid);
+          localStorage.removeItem(migrationKey);
+        } else {
+          await VisitsStore.activateAccount(account.uid);
+        }
+        window.AgendaAndroid?.switchFirebaseLocalAccount?.(account.uid);
+        if (window.AgendaAndroid) {
+          await VisitsStore.applyRemoteSnapshot(
+            JSON.parse(window.AgendaAndroid.getSavedVisits() || "[]"),
+            JSON.parse(window.AgendaAndroid.getSavedOccurrenceStates() || "[]")
+          );
+        }
+        await VisitsStore.queueAllForSync();
+        await reloadVisits();
+        await syncPendingChanges();
+      }
+
+      function applyAuthGate(account) {
+        const isAndroidApp = Boolean(window.AgendaAndroid);
+        const configured = Boolean(window.AgendaAndroid?.isRemotePushConfigured?.());
+        const verified = configured && account.signedIn && !account.anonymous && account.emailVerified;
+        $("authGate").hidden = !isAndroidApp || verified;
+        $("appContent").hidden = isAndroidApp && (!configured || !verified);
+        $("authEntry").hidden = !configured || Boolean(account.signedIn && !account.anonymous);
+        $("authVerify").hidden = !(account.signedIn && !account.anonymous && !account.emailVerified);
+        $("verifyEmail").textContent = account.email || "";
+        $("accountSignOut").hidden = !verified;
+        $("authTitle").textContent = configured ? "Tu agenda, en todos tus dispositivos" : "Configura Firebase para continuar";
+        $("authIntro").textContent = configured
+          ? "Inicia sesión con tu correo o crea una cuenta. Tus visitas permanecen guardadas localmente y se sincronizan al volver la conexión."
+          : "Firebase no está configurado. Puedes conservar tus visitas localmente; para usar cuentas, configura Firebase y vuelve a instalar la APK.";
+        $("accountStatus").textContent = !configured
+          ? "Firebase no está configurado; los datos locales no se borran."
+          : verified
+            ? `Sesión verificada: ${account.email}.`
+            : "Inicia sesión o crea una cuenta y verifica el correo para sincronizar.";
+        return !isAndroidApp || verified;
+      }
+
+      function refreshAccountStatus() {
+        const account = currentFirebaseAccount();
+        const canEnter = applyAuthGate(account);
+        if (canEnter && !appRuntimeStarted) startUnlockedApp().catch((error) => {
+          console.error("No se pudo iniciar la agenda:", error);
+        });
+        return account;
+      }
+
+      window.onFirebaseAuthResult = async (requestId, success, resultJson, errorMessage) => {
+        if (Number(requestId) !== authRequestId) return;
+        setAuthBusy(false);
+        const operation = authOperation;
+        authOperation = "";
+        const account = currentFirebaseAccount();
+        if (operation === "register" && account.uid && !account.anonymous) {
+          localStorage.setItem(`agenda.pending-account-migration.${account.uid}`, "1");
+        }
+        if (!success) {
+          applyAuthGate(account);
+          $("authStatus").textContent = errorMessage || "No se pudo completar la operación.";
+          return;
+        }
+        applyAuthGate(account);
+        $("authStatus").textContent = errorMessage || "";
+        if (account.emailVerified) {
+          await activateFirebaseAccount(account);
+          await startUnlockedApp();
+        } else if (!errorMessage) {
+          $("authStatus").textContent = `Confirma el correo enviado a ${account.email || "tu dirección"} para continuar.`;
+        }
+      };
+
+      window.onFirebaseVerificationResult = async (requestId, success, errorMessage) => {
+        if (Number(requestId) !== authRequestId) return;
+        setAuthBusy(false);
+        if (!success) {
+          $("authStatus").textContent = errorMessage || "No se pudo comprobar el correo.";
+          return;
+        }
+        const account = currentFirebaseAccount();
+        applyAuthGate(account);
+        if (account.emailVerified) {
+          $("authStatus").textContent = "Correo verificado. Cargando tus visitas…";
+          await activateFirebaseAccount(account);
+          await startUnlockedApp();
+        } else {
+          $("authStatus").textContent = "Todavía no aparece la confirmación. Abre el enlace y vuelve a intentar.";
+        }
+      };
+
+      window.onFirebaseVerificationSent = (requestId, success, errorMessage) => {
+        if (Number(requestId) !== authRequestId) return;
+        setAuthBusy(false);
+        $("authStatus").textContent = success
+          ? "Correo reenviado. Revisa también la carpeta de spam."
+          : errorMessage || "No se pudo reenviar el correo.";
+      };
+
+      window.onFirebaseSignedOut = () => {
+        setAuthBusy(false);
+        $("authLoginPassword").value = "";
+        $("authRegisterPassword").value = "";
+        $("authConfirmPassword").value = "";
+        applyAuthGate(currentFirebaseAccount());
+        $("authStatus").textContent = "Sesión cerrada. Tus datos locales siguen guardados por cuenta.";
+      };
+
+      function handlePushNavigation() {
+        if (!window.AgendaAndroid?.takePendingNotificationNavigation) return false;
+        let payload;
+        try {
+          const serialized = window.AgendaAndroid.takePendingNotificationNavigation();
+          if (!serialized) return false;
+          payload = JSON.parse(serialized);
+        } catch (error) {
+          console.error("No se pudo leer el destino de la notificación:", error);
+          return false;
+        }
+        const idParts = String(payload.occurrenceId || "").split(":");
+        const fallbackTimestamp = Number(idParts[idParts.length - 2]);
+        const target = payload.startAt ? parseDateTime(payload.startAt)
+          : Number.isFinite(fallbackTimestamp) ? new Date(fallbackTimestamp) : null;
+        if (!target || Number.isNaN(target.getTime())) {
+          toast("Se abrió la app, pero no se pudo localizar la fecha de la visita.");
+          return false;
+        }
+        selectedCalendarDay = localDateKey(target);
+        calendarMonth = new Date(target.getFullYear(), target.getMonth(), 1);
+        calendarViewMode = "calendar";
+        renderCalendar();
+        $("calendarDetails").scrollIntoView({ behavior: "smooth", block: "center" });
+        return true;
+      }
+
+      window.onAndroidPushNotification = () => {
+        if (!appRuntimeStarted) return;
+        setTimeout(() => {
+          if (!handlePushNavigation()) reloadVisits().then(handlePushNavigation).catch(console.error);
+        }, 250);
+      };
+
+      function renderAgenda() {
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const limit = new Date(todayStart);
+        limit.setDate(limit.getDate() + 7);
+        const occurrences = getOccurrences(todayStart, 2).filter((item) => item.date < limit);
+        const today = occurrences.filter((item) => VisitsSchedule.isSameDay(item.date, now));
+        $("todayDate").textContent = formatDate(now, { weekday: "long", day: "numeric", month: "long" });
+
+        if (!occurrences.length) {
+          $("agendaList").innerHTML = '<div class="empty-state">No tienes visitas en los próximos 7 días. Registra una nueva o revisa tus repeticiones.</div>';
+          return;
+        }
+
+        $("agendaList").innerHTML = occurrences.map((item) => {
+          const isToday = VisitsSchedule.isSameDay(item.date, now);
+          return `<article class="occurrence">
+            <div class="occ-time">${escapeHtml(formatDate(item.date, { hour: "2-digit", minute: "2-digit" }))}</div>
+            <div>
+              <div class="occ-title">${escapeHtml(item.state?.clientName || item.visit.clientName)}${isToday ? ' <span class="tag">HOY</span>' : ""}${item.state?.status === "completed" ? ' <span class="tag status-tag done">COMPLETADA</span>' : ""}</div>
+              <div class="occ-detail">${escapeHtml(formatDate(item.date, { weekday: "long", day: "numeric", month: "long" }))} · ${escapeHtml(item.state?.notes ?? item.visit.notes ?? "Visita programada")}</div>
+            </div>
+            <a class="button button-quiet button-small" href="${escapeHtml(googleMapsUrl(item.visit.latitude, item.visit.longitude, true))}" target="_blank" rel="noopener">Cómo llegar</a>
+          </article>`;
+        }).join("");
+      }
+
+      function renderVisits() {
+        $("visitCount").textContent = visits.length
+          ? `${visits.length} ${visits.length === 1 ? "visita registrada" : "visitas registradas"}`
+          : "Todavía no hay visitas guardadas.";
+        if (!visits.length) {
+          $("visitList").innerHTML = '<div class="empty-state">Tus visitas aparecerán aquí.</div>';
+          return;
+        }
+
+        const today = new Date();
+        const future = getOccurrences(today, 12);
+        $("visitList").innerHTML = visits
+          .slice()
+          .sort((a, b) => new Date(a.startAt) - new Date(b.startAt))
+          .map((visit) => {
+            const nextDates = future.filter((item) => item.visit.id === visit.id).slice(0, 4);
+            const datesHtml = nextDates.length
+              ? nextDates.map((item) => `${escapeHtml(formatDate(item.date))}${item.slot > 0 ? ` · visita ${item.slot + 1}` : ""}`).join("<br>")
+              : "Sin próximas fechas.";
+            const notesHtml = visit.notes ? `<p>${escapeHtml(visit.notes)}</p>` : "";
+            return `<article class="visit-card">
+              <div class="visit-card-top">
+                <div>
+                  <h3>${escapeHtml(visit.clientName)}</h3>
+                  <p>${escapeHtml(formatDate(new Date(visit.startAt)))} · día ancla ${escapeHtml(String(visit.anchorDay))}</p>
+                </div>
+                <span class="tag">${escapeHtml(frequencyLabel(visit))}</span>
+              </div>
+              ${notesHtml}
+              <p>GPS: ${escapeHtml(Number(visit.latitude).toFixed(6))}, ${escapeHtml(Number(visit.longitude).toFixed(6))}</p>
+              <div class="next-dates"><strong>Próximas ocurrencias</strong><br>${datesHtml}</div>
+              <div class="card-actions">
+                <a class="button button-quiet button-small" href="${escapeHtml(googleMapsUrl(visit.latitude, visit.longitude))}" target="_blank" rel="noopener">Google Maps</a>
+                <button class="button button-quiet button-small" type="button" data-edit="${escapeHtml(visit.id)}">Editar</button>
+                <button class="button button-danger button-small" type="button" data-delete="${escapeHtml(visit.id)}">Eliminar</button>
+              </div>
+            </article>`;
+          }).join("");
+      }
+
+      function renderDueBanner(items) {
+        $("dueBanner").hidden = !items.length;
+        $("dueList").innerHTML = items.map((item) => `
+          <div class="due-item">
+            <div><strong>${escapeHtml(item.visit.clientName)}</strong><small>${escapeHtml(formatDate(item.date))} · ${escapeHtml(item.visit.notes || "Visita programada")}</small></div>
+            <a class="button button-small" href="${escapeHtml(googleMapsUrl(item.visit.latitude, item.visit.longitude, true))}" target="_blank" rel="noopener">Abrir ruta</a>
+          </div>`).join("");
+      }
+
+      async function sendSystemNotification(title, body, mapsUrl, tag, latitude, longitude) {
+        if (window.AgendaAndroid) {
+          return window.AgendaAndroid.showNotification(
+            title,
+            body,
+            latitude == null ? "" : String(latitude),
+            longitude == null ? "" : String(longitude),
+            tag
+          );
+        }
+        if (!("Notification" in window) || Notification.permission !== "granted") return false;
+        const data = { mapsUrl, appUrl: new URL("./index.html", window.location.href).href };
+        try {
+          const registration = serviceWorkerRegistration || await navigator.serviceWorker?.ready;
+          if (registration && "showNotification" in registration) {
+            await registration.showNotification(title, {
+              body,
+              icon: "./icon.svg",
+              badge: "./icon.svg",
+              tag,
+              renotify: false,
+              data
+            });
+          } else {
+            const notification = new Notification(title, { body, icon: "./icon.svg", tag });
+            notification.onclick = () => {
+              if (mapsUrl) window.open(mapsUrl, "_blank", "noopener");
+              else window.focus();
+              notification.close();
+            };
+          }
+          return true;
+        } catch (error) {
+          console.error("No se pudo mostrar la notificación:", error);
+          toast("El navegador no pudo mostrar la notificación; revisa sus permisos.");
+          return false;
+        }
+      }
+
+      async function checkDueVisits() {
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const due = getOccurrences(todayStart, 0).filter((item) =>
+          VisitsSchedule.isSameDay(item.date, now) && item.date <= now && item.state?.status !== "completed"
+        );
+        const newlyDue = [];
+        for (const item of due) {
+          const claimed = await VisitsStore.claimAlert(item.occurrenceId);
+          if (!claimed) continue;
+          newlyDue.push(item);
+          await sendSystemNotification(
+            `Visita de hoy: ${item.visit.clientName}`,
+            `${formatDate(item.date, { hour: "2-digit", minute: "2-digit" })} · ${item.visit.notes || "Toca para abrir la ruta en Google Maps."}`,
+            notificationMapUrl(item.visit.latitude, item.visit.longitude),
+            item.occurrenceId,
+            item.visit.latitude,
+            item.visit.longitude
+          );
+        }
+        renderDueBanner(due);
+        if (newlyDue.length) {
+          toast(`${newlyDue.length} ${newlyDue.length === 1 ? "visita programada" : "visitas programadas"} para hoy.`);
+        }
+      }
+
+      function updateRecurrenceFields() {
+        $("monthlyOptions").hidden = frequency.value !== "monthly";
+        $("annualOptions").hidden = frequency.value !== "annual";
+        $("monthlyIntervalField").hidden = monthlyMode.value !== "interval";
+        $("monthlyCountField").hidden = monthlyMode.value !== "count";
+      }
+
+      function resetForm() {
+        editingId = null;
+        form.reset();
+        $("startAt").value = localDateTimeValue(new Date());
+        $("frequency").value = "once";
+        $("monthlyMode").value = "interval";
+        $("formTitle").textContent = "Registrar una visita";
+        $("saveVisit").textContent = "Guardar visita";
+        $("cancelEdit").hidden = true;
+        $("formError").textContent = "";
+        updateRecurrenceFields();
+        updateMapLink();
+        if (marker && map) {
+          map.removeLayer(marker);
+          marker = null;
+        }
+      }
+
+      function beginEdit(visit) {
+        editingId = visit.id;
+        $("formTitle").textContent = "Editar visita";
+        $("saveVisit").textContent = "Guardar cambios";
+        $("cancelEdit").hidden = false;
+        $("clientName").value = visit.clientName;
+        $("notes").value = visit.notes || "";
+        $("startAt").value = localDateTimeValue(new Date(visit.startAt));
+        $("frequency").value = visit.recurrence?.type || "once";
+        if (visit.recurrence?.type === "monthly") {
+          $("monthlyMode").value = visit.recurrence.mode;
+          $("everyMonths").value = visit.recurrence.everyMonths || 1;
+          $("monthlyCount").value = visit.recurrence.count || 2;
+        }
+        if (visit.recurrence?.type === "annual") $("annualCount").value = visit.recurrence.count || 4;
+        updateRecurrenceFields();
+        setCoordinates(visit.latitude, visit.longitude);
+        $("formError").textContent = "";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function readRecurrence() {
+        if (frequency.value === "once") return { type: "once" };
+        if (frequency.value === "monthly") {
+          if (monthlyMode.value === "interval") {
+            return { type: "monthly", mode: "interval", everyMonths: Number($("everyMonths").value) };
+          }
+          return { type: "monthly", mode: "count", count: Number($("monthlyCount").value) };
+        }
+        return { type: "annual", count: Number($("annualCount").value) };
+      }
+
+      function validateRecurrence(rule) {
+        if (rule.type === "monthly" && rule.mode === "interval" &&
+            (!Number.isInteger(rule.everyMonths) || rule.everyMonths < 1 || rule.everyMonths > 24)) {
+          return "El intervalo mensual debe estar entre 1 y 24 meses.";
+        }
+        if (rule.type === "monthly" && rule.mode === "count" &&
+            (!Number.isInteger(rule.count) || rule.count < 1 || rule.count > 8)) {
+          return "El número de visitas al mes debe estar entre 1 y 8.";
+        }
+        if (rule.type === "annual" && (!Number.isInteger(rule.count) || rule.count < 1 || rule.count > 12)) {
+          return "El número de visitas al año debe estar entre 1 y 12.";
+        }
+        return "";
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        $("formError").textContent = "";
+        const startAt = parseDateTime($("startAt").value);
+        const coords = validCoordinates();
+        const recurrence = readRecurrence();
+        const recurrenceError = validateRecurrence(recurrence);
+        if (!$("clientName").value.trim()) return $("formError").textContent = "Escribe el nombre del cliente.";
+        if (!startAt) return $("formError").textContent = "Selecciona una fecha y hora válidas.";
+        if (!coords) return $("formError").textContent = "Indica una latitud y longitud válidas para poder abrir la ruta.";
+        if (recurrenceError) return $("formError").textContent = recurrenceError;
+
+        const previous = visits.find((visit) => visit.id === editingId);
+        const visit = {
+          id: editingId || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`),
+          clientName: $("clientName").value.trim(),
+          notes: $("notes").value.trim(),
+          startAt: startAt.toISOString(),
+          anchorDay: startAt.getDate(),
+          latitude: coords.lat,
+          longitude: coords.lng,
+          recurrence,
+          notifyByEmail: false,
+          scheduledAt: startAt.toISOString(),
+          createdAt: previous?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          lastModified: new Date().toISOString()
+        };
+        try {
+          await VisitsStore.saveVisit(visit);
+          window.AgendaAndroid?.saveVisit(JSON.stringify(visit));
+          await reloadVisits();
+          await syncPendingChanges();
+          resetForm();
+          toast(previous ? "Visita actualizada." : "Visita guardada en este dispositivo.");
+          await checkDueVisits();
+        } catch (error) {
+          console.error("No se pudo guardar la visita:", error);
+          $("formError").textContent = "No se pudo guardar. Revisa el almacenamiento del navegador.";
+        }
+      });
+
+      async function reloadVisits() {
+        visits = await VisitsStore.listVisits();
+        occurrenceStates = new Map((await VisitsStore.listOccurrenceStates()).map((state) => [state.occurrenceId, state]));
+        renderVisits();
+        renderAgenda();
+        renderCalendar();
+      }
+
+      async function persistOccurrenceState(state) {
+        const savedState = await VisitsStore.saveOccurrenceState(state);
+        occurrenceStates.set(savedState.occurrenceId, savedState);
+        window.AgendaAndroid?.saveOccurrenceState(JSON.stringify(savedState));
+        await syncPendingChanges();
+        renderCalendar();
+        renderAgenda();
+        await checkDueVisits();
+      }
+
+      function requestCurrentLocation() {
+        if (!navigator.geolocation) {
+          toast("Este navegador no ofrece geolocalización.");
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            setCoordinates(position.coords.latitude, position.coords.longitude);
+            toast("Ubicación actual cargada. Puedes ajustar el punto en el mapa.");
+          },
+          (error) => {
+            const message = error.code === 1
+              ? "Permiso de ubicación denegado. Habilítalo en los ajustes del navegador."
+              : error.code === 2
+                ? "No se pudo determinar la ubicación. Comprueba el GPS."
+                : "La ubicación tardó demasiado; inténtalo otra vez.";
+            toast(message);
+          },
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+      }
+
+      async function enableNotifications() {
+        if (window.AgendaAndroid) {
+          if (!window.AgendaAndroid.hasNotificationPermission()) {
+            window.AgendaAndroid.requestNotifications();
+            toast("Autoriza las notificaciones de Agenda GPS y vuelve a activar los avisos.");
+            return false;
+          }
+          setStatus("notificationDot", "notificationStatus", "Notificaciones Android permitidas", "ok");
+          await registerPeriodicSync();
+          await checkDueVisits();
+          return true;
+        }
+        if (!("Notification" in window)) {
+          setStatus("notificationDot", "notificationStatus", "Este navegador no admite notificaciones", "bad");
+          toast("Notification API no está disponible en este navegador.");
+          return false;
+        }
+        let permission = Notification.permission;
+        if (permission === "default") permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          setStatus("notificationDot", "notificationStatus", "Permiso de notificación denegado", "bad");
+          toast("Permite las notificaciones desde los ajustes del navegador para recibir recordatorios.");
+          return false;
+        }
+        setStatus("notificationDot", "notificationStatus", "Notificaciones permitidas", "ok");
+        await registerPeriodicSync();
+        await checkDueVisits();
+        return true;
+      }
+
+      async function registerPeriodicSync() {
+        if (window.AgendaAndroid) {
+          $("backgroundStatus").textContent = "Android revisa las visitas en segundo plano con WorkManager (puede retrasarse por ahorro de batería).";
+          return;
+        }
+        if (!serviceWorkerRegistration) {
+          $("backgroundStatus").textContent = "Service Worker no disponible. Los avisos funcionarán con la página abierta.";
+          return;
+        }
+        if (!serviceWorkerRegistration.periodicSync) {
+          $("backgroundStatus").textContent = "Este navegador no ofrece comprobación periódica con la app cerrada. Se revisa cada 30 segundos mientras esté abierta.";
+          return;
+        }
+        try {
+          await serviceWorkerRegistration.periodicSync.register("visitas-hoy", { minInterval: 15 * 60 * 1000 });
+          $("backgroundStatus").textContent = "Comprobación de fondo registrada (mejor esfuerzo; el sistema puede retrasarla).";
+        } catch (error) {
+          console.warn("Periodic Background Sync no se pudo registrar:", error);
+          $("backgroundStatus").textContent = "El navegador no concedió sincronización de fondo; deja la página abierta para avisos puntuales.";
+        }
+      }
+
+      $("enableNotifications").addEventListener("click", enableNotifications);
+      $("syncNowButton").addEventListener("click", syncPendingChanges);
+      $("batterySettingsButton").addEventListener("click", () => {
+        window.AgendaAndroid?.openBatteryOptimizationSettings?.();
+      });
+
+      window.onAndroidBatteryStatus = (isOptimized) => {
+        if (!window.AgendaAndroid) return;
+        $("batterySettingsButton").hidden = false;
+        $("batteryStatus").hidden = false;
+        $("batteryStatus").textContent = isOptimized
+          ? "Android aplica optimización de batería. FCM de prioridad alta suele llegar durante Doze, pero algunos fabricantes pueden retrasarlo. Si notas retrasos, revisa la optimización manualmente."
+          : "La app no está restringida por la optimización estándar de batería de Android.";
+      };
+      function setAuthBusy(busy) {
+        authBusy = busy;
+        for (const id of [
+          "authShowLogin",
+          "authShowRegister",
+          "authLoginButton",
+          "authRegisterButton",
+          "authRetryVerification",
+          "authResendVerification",
+          "authCompleteProfile"
+        ]) {
+          $(id).disabled = busy;
+        }
+      }
+
+      function selectAuthForm(register) {
+        if (authBusy) return;
+        $("authLoginForm").hidden = register;
+        $("authRegisterForm").hidden = !register;
+        $("authShowLogin").classList.toggle("active", !register);
+        $("authShowRegister").classList.toggle("active", register);
+        $("authStatus").textContent = "";
+      }
+
+      $("authShowLogin").addEventListener("click", () => selectAuthForm(false));
+      $("authShowRegister").addEventListener("click", () => selectAuthForm(true));
+      $("authLoginButton").addEventListener("click", () => {
+        if (authBusy) return;
+        const email = $("authIdentifier").value.trim();
+        const password = $("authLoginPassword").value;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) {
+          $("authStatus").textContent = "Escribe un correo válido y una contraseña de al menos 8 caracteres.";
+          return;
+        }
+        const requestId = ++authRequestId;
+        authOperation = "login";
+        setAuthBusy(true);
+        $("authStatus").textContent = "Iniciando sesión…";
+        window.AgendaAndroid.signInFirebase(email, "", password, false, requestId);
+      });
+
+      $("authRegisterButton").addEventListener("click", () => {
+        if (authBusy) return;
+        const email = $("authRegisterEmail").value.trim();
+        const username = $("authRegisterUsername").value.trim();
+        const password = $("authRegisterPassword").value;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+            !/^[A-Za-z0-9._-]{3,24}$/.test(username) ||
+            password.length < 8 || password !== $("authConfirmPassword").value) {
+          $("authStatus").textContent =
+            "Revisa el correo, el nombre de usuario (3–24 caracteres) y que las contraseñas coincidan (mínimo 8 caracteres).";
+          return;
+        }
+        const requestId = ++authRequestId;
+        authOperation = "register";
+        setAuthBusy(true);
+        $("authPendingUsername").value = username;
+        $("authStatus").textContent = "Creando cuenta y enviando correo de confirmación…";
+        window.AgendaAndroid.signInFirebase(email, username, password, true, requestId);
+      });
+
+      $("authCompleteProfile").addEventListener("click", () => {
+        if (authBusy) return;
+        const username = $("authPendingUsername").value.trim();
+        if (!/^[A-Za-z0-9._-]{3,24}$/.test(username)) {
+          $("authStatus").textContent = "El nombre de usuario debe tener entre 3 y 24 caracteres.";
+          return;
+        }
+        const requestId = ++authRequestId;
+        setAuthBusy(true);
+        $("authStatus").textContent = "Guardando perfil…";
+        window.AgendaAndroid.completeFirebaseProfile(username, requestId);
+      });
+
+      $("authRetryVerification").addEventListener("click", () => {
+        if (authBusy) return;
+        const requestId = ++authRequestId;
+        setAuthBusy(true);
+        $("authStatus").textContent = "Comprobando confirmación…";
+        window.AgendaAndroid.reloadFirebaseUser(requestId);
+      });
+
+      $("authResendVerification").addEventListener("click", () => {
+        if (authBusy) return;
+        const requestId = ++authRequestId;
+        setAuthBusy(true);
+        $("authStatus").textContent = "Enviando correo de confirmación…";
+        window.AgendaAndroid.resendFirebaseVerification(requestId);
+      });
+
+      async function signOutFromApp() {
+        await VisitsStore.activateAccount(null);
+        window.AgendaAndroid?.switchFirebaseLocalAccount?.("");
+        $("appContent").hidden = true;
+        $("authGate").hidden = false;
+        $("authEntry").hidden = true;
+        $("authVerify").hidden = true;
+        $("authStatus").textContent = "Cerrando sesión…";
+        window.AgendaAndroid?.signOutFirebase?.();
+        setStatus("syncDot", "syncStatus", "Sesión cerrada · datos guardados por cuenta en este dispositivo", "");
+      }
+
+      $("authVerificationSignOut").addEventListener("click", signOutFromApp);
+      $("accountSignOut").addEventListener("click", signOutFromApp);
+      $("testNotification").addEventListener("click", async () => {
+        if (!await enableNotifications()) return;
+        const target = getOccurrences(new Date(), 12).find((item) => item.visit.latitude != null);
+        const maps = target
+          ? notificationMapUrl(target.visit.latitude, target.visit.longitude)
+          : null;
+        const success = await sendSystemNotification(
+          "Notificación de prueba",
+          target ? `Visita de ${target.visit.clientName}. Toca para abrir Google Maps.` : "La agenda de visitas está lista.",
+          maps,
+          `test-${Date.now()}`,
+          target?.visit.latitude,
+          target?.visit.longitude
+        );
+        toast(success ? "Notificación de prueba enviada." : "No se pudo mostrar la notificación; revisa los permisos.");
+      });
+
+      $("useLocation").addEventListener("click", requestCurrentLocation);
+      $("centerCoordinates").addEventListener("click", () => {
+        const coords = validCoordinates();
+        if (!coords) return toast("Escribe coordenadas válidas antes de centrar el mapa.");
+        if (window.L && map) setCoordinates(coords.lat, coords.lng);
+        else toast("El mapa no está disponible; puedes usar Google Maps desde el botón.");
+      });
+      [latInput, lngInput].forEach((input) => input.addEventListener("input", updateMapLink));
+      [latInput, lngInput].forEach((input) => input.addEventListener("change", () => {
+        const coords = validCoordinates();
+        if (coords && map) setCoordinates(coords.lat, coords.lng);
+      }));
+      $("openFormMap").addEventListener("click", (event) => {
+        if (!validCoordinates()) {
+          event.preventDefault();
+          toast("Introduce coordenadas válidas para abrir Google Maps.");
+        }
+      });
+      frequency.addEventListener("change", updateRecurrenceFields);
+      monthlyMode.addEventListener("change", updateRecurrenceFields);
+      $("cancelEdit").addEventListener("click", resetForm);
+
+      $("calendarPrev").addEventListener("click", () => {
+        calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1);
+        selectedCalendarDay = null;
+        renderCalendar();
+      });
+      $("calendarNext").addEventListener("click", () => {
+        calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
+        selectedCalendarDay = null;
+        renderCalendar();
+      });
+      $("calendarToday").addEventListener("click", () => {
+        const today = new Date();
+        calendarMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+        selectedCalendarDay = localDateKey(today);
+        renderCalendar();
+      });
+      $("calendarViewButton").addEventListener("click", () => {
+        calendarViewMode = "calendar";
+        renderCalendar();
+      });
+      $("listViewButton").addEventListener("click", () => {
+        calendarViewMode = "list";
+        renderCalendar();
+      });
+      $("calendarGrid").addEventListener("click", (event) => {
+        const dayButton = event.target.closest("[data-calendar-day]");
+        if (!dayButton) return;
+        selectedCalendarDay = dayButton.dataset.calendarDay;
+        const selectedDate = new Date(`${selectedCalendarDay}T00:00:00`);
+        calendarMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+        renderCalendar();
+      });
+      $("calendarList").addEventListener("click", (event) => {
+        const openButton = event.target.closest("[data-open-occurrence-day]");
+        if (!openButton) return;
+        selectedCalendarDay = openButton.dataset.openOccurrenceDay;
+        calendarViewMode = "calendar";
+        renderCalendar();
+      });
+      $("calendarDetails").addEventListener("click", async (event) => {
+        const appointment = event.target.closest("[data-occurrence]");
+        const occurrenceId = appointment?.dataset.occurrence;
+        if (event.target.closest("[data-close-day]")) {
+          selectedCalendarDay = null;
+          editingOccurrenceId = null;
+          renderCalendar();
+          return;
+        }
+        if (!occurrenceId) return;
+        const item = getOccurrences(new Date(selectedCalendarDay + "T00:00:00"), 1)
+          .find((candidate) => candidate.occurrenceId === occurrenceId);
+        if (!item) return;
+        if (event.target.closest("[data-toggle-complete]")) {
+          editingOccurrenceId = null;
+          await persistOccurrenceState({
+            ...item.state,
+            occurrenceId,
+            visitId: item.visit.id,
+            status: item.state?.status === "completed" ? "pending" : "completed"
+          });
+          toast(item.state?.status === "completed" ? "Visita marcada como pendiente." : "Visita completada.");
+          return;
+        }
+        if (event.target.closest("[data-edit-occurrence]")) {
+          editingOccurrenceId = occurrenceId;
+          renderCalendarDetails();
+          return;
+        }
+        if (event.target.closest("[data-cancel-occurrence-edit]")) {
+          editingOccurrenceId = null;
+          renderCalendarDetails();
+          return;
+        }
+        if (event.target.closest("[data-save-occurrence]")) {
+          const date = parseDateTime(appointment.querySelector("[data-occ-date]").value);
+          const clientName = appointment.querySelector("[data-occ-client]").value.trim();
+          if (!date || !clientName) {
+            toast("Indica un cliente y una fecha/hora válidas.");
+            return;
+          }
+          const previous = item.state || {};
+          await persistOccurrenceState({
+            ...previous,
+            occurrenceId,
+            visitId: item.visit.id,
+            clientName,
+            notes: appointment.querySelector("[data-occ-notes]").value.trim(),
+            startAt: date.toISOString()
+          });
+          editingOccurrenceId = null;
+          toast("Cita actualizada y reprogramada.");
+          return;
+        }
+        if (event.target.closest("[data-delete-occurrence]")) {
+          const name = item.state?.clientName || item.visit.clientName;
+          if (!window.confirm(`¿Eliminar únicamente la cita de ${name} en esta fecha? Las demás repeticiones se conservarán.`)) return;
+          editingOccurrenceId = null;
+          await persistOccurrenceState({
+            ...item.state,
+            occurrenceId,
+            visitId: item.visit.id,
+            deleted: true
+          });
+          toast("Cita eliminada; la serie recurrente se conserva.");
+        }
+      });
+
+      $("visitList").addEventListener("click", async (event) => {
+        const editButton = event.target.closest("[data-edit]");
+        const deleteButton = event.target.closest("[data-delete]");
+        if (editButton) {
+          const visit = visits.find((item) => item.id === editButton.dataset.edit);
+          if (visit) beginEdit(visit);
+        }
+        if (deleteButton) {
+          const visit = visits.find((item) => item.id === deleteButton.dataset.delete);
+          if (!visit || !window.confirm(`¿Eliminar la visita de ${visit.clientName} y todas sus repeticiones?`)) return;
+          await VisitsStore.deleteVisit(visit.id);
+          window.AgendaAndroid?.deleteVisit(visit.id);
+          await reloadVisits();
+          await syncPendingChanges();
+          toast("Visita eliminada.");
+        }
+      });
+
+      $("installButton").addEventListener("click", async () => {
+        if (!installPrompt) return;
+        installPrompt.prompt();
+        await installPrompt.userChoice;
+        installPrompt = null;
+        $("installButton").hidden = true;
+      });
+
+      window.addEventListener("beforeinstallprompt", (event) => {
+        event.preventDefault();
+        installPrompt = event;
+        $("installButton").hidden = false;
+      });
+
+      async function initServiceWorker() {
+        if (!("serviceWorker" in navigator)) {
+          setStatus("workerDot", "workerStatus", "Modo instalable no compatible", "bad");
+          return;
+        }
+        try {
+          await navigator.serviceWorker.register("./sw.js");
+          serviceWorkerRegistration = await navigator.serviceWorker.ready;
+          setStatus("workerDot", "workerStatus", "Service Worker activo", "ok");
+          if ("Notification" in window && Notification.permission === "granted") await registerPeriodicSync();
+        } catch (error) {
+          console.warn("No se pudo iniciar el Service Worker:", error);
+          setStatus("workerDot", "workerStatus", "Abre desde HTTPS o localhost", "bad");
+        }
+      }
+
+      window.onAndroidNotificationPermission = (granted) => {
+        $("enableNotifications").hidden = Boolean(window.AgendaAndroid && granted);
+        setStatus(
+          "notificationDot",
+          "notificationStatus",
+          granted ? "Notificaciones Android permitidas" : "Permiso pendiente · pulsa para configurar",
+          granted ? "ok" : ""
+        );
+        if (granted) {
+          registerPeriodicSync();
+          checkDueVisits();
+        }
+      };
+
+      async function startUnlockedApp() {
+        if (appRuntimeStarted) return;
+        appRuntimeStarted = true;
+        try {
+          initMap();
+          handlePushNavigation();
+          if (window.AgendaAndroid) {
+            $("enableNotifications").hidden = window.AgendaAndroid.hasNotificationPermission();
+            window.AgendaAndroid.ensureNotificationsEnabledAutomatically?.();
+          }
+          await initServiceWorker();
+          if (window.AgendaAndroid) {
+            window.onAndroidBatteryStatus?.(window.AgendaAndroid.isBatteryOptimizationEnabled?.() ?? false);
+          }
+          if (window.AgendaAndroid?.hasNotificationPermission()) {
+            setStatus("notificationDot", "notificationStatus", "Notificaciones Android permitidas", "ok");
+          } else if ("Notification" in window) {
+            if (Notification.permission === "granted") {
+              setStatus("notificationDot", "notificationStatus", "Notificaciones permitidas", "ok");
+            } else if (Notification.permission === "denied") {
+              setStatus("notificationDot", "notificationStatus", "Permiso de notificación denegado", "bad");
+            }
+          }
+          await checkDueVisits();
+          setInterval(() => {
+            checkDueVisits().catch((error) => {
+              console.error("No se pudieron comprobar las visitas de hoy:", error);
+              toast("No se pudieron revisar los recordatorios; vuelve a cargar la agenda.");
+            });
+          }, 30 * 1000);
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+              reloadVisits().then(checkDueVisits).then(syncPendingChanges).catch(console.error);
+            }
+          });
+          window.addEventListener("online", () => syncPendingChanges().catch(console.error));
+        } catch (error) {
+          appRuntimeStarted = false;
+          console.error("No se pudo iniciar la agenda:", error);
+          toast("No se pudo preparar la agenda. Comprueba el almacenamiento y vuelve a cargar.");
+        }
+      }
+
+      async function init() {
+        $("startAt").value = localDateTimeValue(new Date());
+        $("cloudPanel").hidden = !window.AgendaAndroid;
+        updateRecurrenceFields();
+        updateMapLink();
+        if (window.AgendaAndroid) {
+          const configured = window.AgendaAndroid.isRemotePushConfigured();
+          document.querySelector(".notice").innerHTML =
+            "<strong>Recordatorios locales gratis:</strong> una vez que permitas las notificaciones y guardes visitas, Android las revisa en segundo plano aunque cierres la APK. No se usa un servidor de pago; el ahorro de batería o Forzar detención puede retrasarlas.";
+          if (!configured) $("accountStatus").textContent = "Firebase no está configurado; tus visitas y recordatorios locales siguen funcionando en este dispositivo.";
+        }
+        try {
+          const account = currentFirebaseAccount();
+          if (window.AgendaAndroid) {
+            const nativeVisits = JSON.parse(window.AgendaAndroid.getSavedVisits() || "[]");
+            const nativeStates = JSON.parse(window.AgendaAndroid.getSavedOccurrenceStates() || "[]");
+            await VisitsStore.applyRemoteSnapshot(nativeVisits, nativeStates);
+          }
+          await reloadVisits();
+          const canEnter = applyAuthGate(account);
+          if (canEnter) {
+            if (account.emailVerified) await activateFirebaseAccount(account);
+            await startUnlockedApp();
+          }
+          refreshAccountStatus();
+        } catch (error) {
+          console.error("No se pudo iniciar la agenda:", error);
+          $("authStatus").textContent =
+            "No se pudieron recuperar los datos locales. No se borró ninguna visita; vuelve a intentarlo.";
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
